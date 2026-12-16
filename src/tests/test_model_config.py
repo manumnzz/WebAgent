@@ -15,10 +15,10 @@ def test_all_agents_have_a_configured_model():
         "copy_agent",
         "design_agent",
         "developer_agent",
+        "editor_agent",
     }
 
     assert set(AGENT_MODELS) == expected_agents
-
 
 def test_models_have_valid_values():
     for model in AGENT_MODELS.values():
