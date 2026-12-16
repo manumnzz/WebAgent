@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebAgent Studio</title>
+<link rel="stylesheet" href="/studio.css">
+<script defer src="/studio.js"></script>
+<script defer src="/calendar.js"></script>
+<script defer src="/reservations.js"></script>
+</head>
+<body>
+<div id="notice" role="status" hidden></div>
+<section id="login" hidden>
+<form id="credentials">
+<div class="brand"><b>✳</b> WebAgent <span>Studio</span></div>
+<h1>Iniciar sesión</h1>
+<label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label>
+<label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+<button class="primary">Entrar en Studio →</button>
+</form>
+</section>
+<div id="workspace" hidden>
+<aside>
+<div class="brand"><b>✳</b> WebAgent <span>Studio</span></div>
+<select id="sites" aria-label="Cambiar sitio"></select>
+<nav>
+<button data-view="edit">Contenido</button>
+<button data-view="calendar">Calendario</button>
+<button data-view="preview">Vista previa</button>
+<button data-view="analytics">Analíticas</button>
+<button data-view="history">Publicaciones</button>
+</nav>
+<footer><span id="account"></span><button id="logout">Cerrar sesión</button></footer>
+</aside>
+<main>
+<header><strong id="name"></strong><small id="status"></small></header>
+<article>
+<section id="edit">
+<div class="row"><h1>Contenido</h1><button id="publish" class="primary">Publicar</button></div>
+<div id="tabs"></div>
+<form id="editor"><div id="fields"></div>
+<div class="bar"><span id="state"></span><button id="save" class="primary">Guardar borrador</button></div></form>
+</section>
+<section id="calendar" hidden>
+<div class="row"><h1>Calendario</h1><div class="calendar-controls"><button id="new-event">Nuevo evento</button><button id="new-reservation" class="primary" hidden>Nueva reserva</button></div></div>
+<div class="card calendar-month">
+<div class="row calendar-toolbar">
+<h2 id="calendar-month" aria-live="polite"></h2>
+<div class="calendar-controls">
+<button id="previous-month" aria-label="Mes anterior">‹</button>
+<button id="today">Hoy</button>
+<button id="next-month" aria-label="Mes siguiente">›</button>
+</div>
+</div>
+<div class="calendar-weekdays" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+<div id="calendar-days" role="group" aria-labelledby="calendar-month"></div>
+</div>
+<div class="row calendar-agenda-heading"><h2 id="calendar-date"></h2><small id="calendar-timezone"></small></div>
+<label id="calendar-cancelled-filter" class="event-checkbox" hidden><input type="checkbox" id="calendar-cancelled"> Mostrar reservas canceladas</label>
+<p id="booking-calendar-error" role="status" hidden></p>
+<ul id="calendar-agenda" aria-labelledby="calendar-date"></ul>
+<p id="calendar-empty" hidden>No hay eventos para este día.</p>
+</section>
+<section id="preview" hidden><h1>Vista previa</h1><p>Borrador guardado · Vista estática con scripts y formularios desactivados.</p><iframe title="Vista previa del borrador" sandbox="allow-same-origin"></iframe></section>
+<section id="analytics" hidden><h1>Analíticas</h1><div class="card"><p>Cargas de la web · Últimos 7 días (UTC)</p><h1 id="total"></h1><div id="chart"></div></div></section>
+<section id="history" hidden><h1>Publicaciones</h1><div id="versions"></div></section>
+</article>
+</main>
+</div>
+<dialog id="content-confirmation"><h2 id="question"></h2><form method="dialog"><button>Cancelar</button> <button class="primary" value="ok">Confirmar</button></form></dialog>
+<dialog id="event-dialog" aria-labelledby="event-heading">
+<form id="event-form">
+<h2 id="event-heading"></h2>
+<label>Título<input name="title" maxlength="120" required autofocus></label>
+<label>Descripción<textarea name="description" rows="3" maxlength="2000"></textarea></label>
+<label class="event-checkbox"><input type="checkbox" name="all_day" checked> Todo el día</label>
+<div class="event-dates">
+<label>Fecha de inicio<input type="date" name="starts_on" required min="0001-01-01" max="9999-12-31"></label>
+<label>Fecha de fin<input type="date" name="ends_on" required min="0001-01-01" max="9999-12-31"></label>
+</div>
+<div id="event-times" class="event-dates" hidden>
+<label>Hora de inicio<input type="time" name="start_time"></label>
+<label>Hora de fin<input type="time" name="end_time"></label>
+</div>
+<p id="event-error" class="event-error" role="alert" hidden></p>
+<div id="event-actions" class="row">
+<button type="button" class="danger" id="ask-delete-event" hidden>Eliminar</button>
+<div class="calendar-controls">
+<button type="button" id="cancel-event">Cancelar</button>
+<button class="primary" id="save-event">Guardar evento</button>
+</div>
+</div>
+<div id="delete-confirmation" hidden>
+<p>¿Eliminar este evento del calendario?</p>
+<div class="row">
+<button type="button" id="keep-event">Conservar evento</button>
+<button type="button" class="danger" id="delete-event">Eliminar evento</button>
+</div>
+</div>
+</form>
+</dialog>
+<dialog id="reservation-dialog" aria-labelledby="reservation-heading">
+<form id="reservation-form">
+<h2 id="reservation-heading"></h2>
+<label>Servicio<select name="service_id" required></select></label>
+<div class="event-dates" id="reservation-slot">
+<label>Fecha<input name="booking_date" type="date"></label>
+<label>Hora<select name="booking_time"></select></label>
+</div>
+<fieldset class="event-dates reservation-contact">
+<legend>Datos del cliente</legend>
+<label>Nombre<input name="first_name" maxlength="100" required></label>
+<label>Apellidos<input name="last_name" maxlength="100" required></label>
+<label>Correo electrónico<input name="email" type="email" maxlength="254"></label>
+<label>Teléfono<input name="phone" type="tel" maxlength="50"></label>
+</fieldset>
+<label>Notas<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+<p id="reservation-error" class="event-error" role="alert" hidden></p>
+<div class="row">
+<button type="button" class="danger" id="cancel-reservation" hidden>Cancelar reserva</button>
+<div class="calendar-controls">
+<button type="button" id="close-reservation">Cerrar</button>
+<button class="primary">Guardar reserva</button>
+</div>
+</div>
+</form>
+<form id="reservation-cancellation" hidden>
+<h2 id="cancellation-heading">Cancelar reserva</h2>
+<p id="cancellation-recipient"></p>
+<label>Motivo de la cancelación<textarea name="reason" rows="4" maxlength="1500" required></textarea></label>
+<p id="cancellation-error" class="event-error" role="alert" hidden></p>
+<div class="row">
+<button type="button" id="keep-reservation">Conservar reserva</button>
+<button class="danger">Confirmar cancelación</button>
+</div>
+</form>
+</dialog>
+</body></html>

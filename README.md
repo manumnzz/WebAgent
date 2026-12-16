@@ -915,3 +915,58 @@ Los proyectos con el runtime antiguo de edición no se admiten en este modo.
 La V1 conserva los datos y capabilities existentes: no permite cambiar
 configuración de Booking ni añadir capabilities nuevas mediante feedback.
 La calidad visual debe revisarse manualmente.
+
+## WebAgent Studio
+
+### Reservas de los proyectos nuevos
+
+Las webs nuevas que incluyen Booking se generan con `backend: "studio"` en `config/booking.json`. Prepara su copia editable con `make editable` e impórtala con `PYTHONPATH=src .venv/bin/python -m studio --import-project RUTA --site ID --name NOMBRE --email CORREO`. La importación registra horarios y servicios en Studio y guarda el vínculo en `config/studio.json`. Si quieres servir la salida original, vincúlala al mismo sitio con `PYTHONPATH=src .venv/bin/python -m studio --connect-booking RUTA_DEL_PROYECTO --site ID`.
+
+El cliente entra en `/reservar` y guarda el enlace de gestión que aparece al confirmar. Puede abrirlo para ver, modificar o cancelar su cita. El dueño puede crear, consultar, editar y cancelar reservas desde **Calendario**. Ambos usan la misma base de Studio. Las citas confirmadas ocupan el horario, y las consultas y propuestas conservan su modalidad.
+
+Las páginas de reserva y gestión se exportan como HTML estático. Para alojar una web estática en otro servidor, dirige `/booking` y `/booking/*` del mismo dominio al gateway de WebAgent de ese proyecto. Configura `WEBAGENT_STUDIO_URL` en WebAgent y `STUDIO_ORIGIN` en Studio si se sirven en otros orígenes. La base y la clave de conexión son datos del servidor y se guardan fuera de `website/`. El enlace de gestión lleva un código privado y se entrega en la confirmación de la web.
+
+### Correos de reservas
+
+Studio guarda la confirmación en una cola al crear una reserva con correo electrónico. El mensaje resume la cita e incluye el enlace privado de modificación y cancelación. La persona que cancela desde Studio debe indicar un motivo. Studio lo guarda y lo envía al correo de la reserva. Las citas que solo tienen teléfono se pueden gestionar desde el calendario.
+
+Configura el origen de la web que se incluirá en los enlaces de cada negocio:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m studio --site ID --booking-url https://negocio.example
+```
+
+Configura un SMTP autorizado para el remitente de WebAgent en el entorno de Studio o en su `.env` y reinicia el servicio. Usa `STUDIO_SMTP_HOST`, `STUDIO_SMTP_FROM` y las credenciales `STUDIO_SMTP_USER` y `STUDIO_SMTP_PASSWORD` si las pide el proveedor. `STUDIO_SMTP_SECURITY` acepta `starttls` (por defecto) o `tls`. `STUDIO_SMTP_PORT` permite cambiar el puerto por defecto (587 o 465). Para un relay de pruebas sin autenticación se admite `none`.
+
+Si el remitente de WebAgent es Gmail, genera una contraseña de aplicación para esa cuenta y ejecuta `PYTHONPATH=src .venv/bin/python -m studio --configure-gmail`. El comando te pide el correo, oculta la contraseña al escribirla, comprueba la autenticación SMTP y guarda la configuración en el `.env` privado. Reinicia Studio después para activar el envío.
+
+Por defecto, los avisos salen como **Nombre del negocio vía WebAgent**. Las respuestas llegan al correo de contacto del negocio o, si falta, al correo de su cuenta vinculada. Al importar un sitio con reservas, se vincula su cuenta inicial. Consulta las cuentas y sus sitios con `PYTHONPATH=src .venv/bin/python -m studio --list-accounts`. Puedes vincular otro miembro con `--site ID --mail-account CORREO`.
+
+Los negocios que quieran enviar desde su propia cuenta pueden configurar un SMTP autorizado en `STUDIO_SMTP_ACCOUNTS_FILE`. Este JSON privado, fuera de la web, usa como clave el correo vinculado al sitio y contiene `host`, `port`, `security`, `username` y `password` para esa cuenta. El inicio de sesión de Studio sigue usando su propia contraseña.
+
+La cola conserva los mensajes mientras falta la configuración y reintenta los errores de envío. En el calendario puedes ver el estado del correo y activar **Mostrar reservas canceladas** para consultar sus avisos. La disponibilidad se actualiza al guardar y es independiente del envío. Los correos de confirmación requieren el origen de la web configurado para incluir un enlace que el cliente pueda abrir.
+
+### Importación y publicación
+
+Ejecuta desde la raíz con el entorno de WebAgent instalado. Importa una copia aprobada por sitio. Asigna un identificador de 6 a 20 dígitos y un correo de acceso. El comando pide la contraseña en la terminal. Si ya existe la cuenta, le concede acceso al sitio importado.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m studio --import-project output/projects/apex-demo --site 439213812831 --name "APEX Motorsport" --email demo@example.test
+make studio
+```
+
+Si existe la copia local de ejemplo en `output/projects/apex-demo` y la base está vacía, basta con `make studio`. Abre http://127.0.0.1:8010/439213812831. El administrador puede añadir o retirar accesos desde la terminal con `PYTHONPATH=src .venv/bin/python -m studio --grant --site 439213812831 --email otra@example.test` o sustituir `--grant` por `--revoke`.
+
+En **Calendario**, selecciona un día para consultar sus eventos o crear uno. Cada evento admite título, descripción y fechas, con horario de Madrid o como evento de día completo. La fecha de fin es inclusiva para los eventos de día completo. Desde la agenda del día puedes editar o eliminar eventos. Studio guarda los cambios de inmediato en SQLite por sitio y restringe el acceso a sus miembros. Google Calendar se usa desde el flujo de Booking.
+
+Cada cambio parte del HTML importado. Guarda antes de previsualizar. Publicar hace accesible la versión estática y sus recursos desde `/web/439213812831/` a cualquier usuario del equipo. Las analíticas cuentan peticiones al documento publicado por día UTC, incluidas recargas. Recuperar una publicación sustituye el borrador. Vuelve a publicar para hacer efectivo ese cambio.
+
+Para vincular una web de WebAgent con un sitio de Studio, crea `config/studio.json` dentro del proyecto generado de WebAgent. Usa `site` para el identificador de Studio y `database` para la ruta a `studio.sqlite` relativa a la carpeta del proyecto. Por ejemplo, APEX V3 Ultimate se vincula al sitio `439213812831`. Al servir ese proyecto desde WebAgent, la portada usa la última publicación de Studio. Los recursos y las reservas se sirven desde WebAgent.
+
+Los proyectos previos con Booking de Google conservan su integración. Si ya tienes configurada su agenda en Studio, las citas de ese proveedor aparecen en modo lectura.
+
+### Límites del entorno
+
+Usa proyectos de demostración revisados. La importación incluye los recursos gráficos, fuentes y CSS locales admitidos bajo website. Las vistas estáticas restringen scripts, formularios y recursos externos. La base SQLite y los recursos se guardan bajo output/studio. Protege esa carpeta y sus copias como datos privados.
+
+El servicio escucha en loopback con HTTP y cookies de sesión locales. Antes de abrirlo a clientes hay que configurar orígenes separados para sitios y panel, HTTPS y cookies Secure, gestión de identidades con recuperación y MFA, almacenamiento y copias protegidas, límites en el servidor de entrada, supervisión y revisión de seguridad. La publicación local sirve para pruebas en el equipo.

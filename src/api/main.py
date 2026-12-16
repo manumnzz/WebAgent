@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from api.booking_api import create_booking_app
+from api.studio_gateway import create_studio_booking_app
 from capabilities.booking.booking_manager import BookingManager
 from capabilities.booking.config_loader import (
     load_booking_configuration,
@@ -50,11 +51,16 @@ def create_project_app() -> FastAPI:
         workspace.booking_configuration_path.is_file()
     )
 
-    if booking_enabled:
-        configuration = load_booking_configuration(
+    configuration = (
+        load_booking_configuration(
             workspace.booking_configuration_path,
         )
+        if booking_enabled else None
+    )
 
+    if configuration and configuration.backend == "studio":
+        app = create_studio_booking_app(workspace.root)
+    elif configuration:
         google_service = build_google_calendar_service(
             credentials_path=str(
                 PROJECT_ROOT / "credentials.json"
