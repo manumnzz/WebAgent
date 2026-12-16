@@ -188,7 +188,7 @@ else:
         booking_configuration = (
             finalize_booking_configuration(
                 draft
-            )
+            ).model_copy(update={"backend": "studio"})
         )
 
         state.capability_inputs.booking_configuration = (
@@ -363,6 +363,11 @@ while (
 # ============================================================
 
 if state.validation.is_valid:
+    if booking_configuration := state.capability_inputs.booking_configuration:
+        if booking_configuration.backend == "studio":
+            from api.studio_gateway import write_booking_pages
+
+            write_booking_pages(workspace.website_directory)
     print("\n=== WEBSITE VALID ===")
     print("La web ha superado la validación.")
 

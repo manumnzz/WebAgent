@@ -118,6 +118,7 @@ class BookingDaySchedule(BaseModel):
 
 class BookingConfiguration(BaseModel):
     timezone: str = Field(min_length=1)
+    backend: Literal["google", "studio"] = "google"
 
     services: list[BookingService] = Field(default_factory=list)
     pending_arrival_types: list[PendingArrivalType] = Field(default_factory=list)

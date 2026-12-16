@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Gestionar reserva</title>
+<link rel="stylesheet" href="/booking-theme.css">
+<style>
+body {font:16px system-ui,sans-serif;background:var(--booking-bg,#f5f5f5);color:var(--booking-text,#222);margin:0;padding:24px}
+main {max-width:520px;margin:32px auto;background:var(--booking-surface,white);padding:24px;border-radius:12px}
+form {display:grid;gap:12px} [hidden] {display:none!important}
+input,select,textarea,button {font:inherit;padding:9px}
+label {display:grid;gap:4px} #appointment {display:grid;gap:12px;margin:0;padding:0;border:0}
+.actions {display:flex;flex-wrap:wrap;gap:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Gestionar reserva</h1>
+<p id="status" role="status">Cargando reserva…</p>
+<form id="reservation" hidden>
+<label>Servicio<select name="service_id" required></select></label>
+<fieldset id="appointment">
+<label>Fecha<input type="date" name="booking_date"></label>
+<label>Hora<select name="booking_time"></select></label>
+</fieldset>
+<label>Nombre<input name="first_name" maxlength="100" required></label>
+<label>Apellidos<input name="last_name" maxlength="100" required></label>
+<label>Correo electrónico<input name="email" type="email" maxlength="254"></label>
+<label>Teléfono<input name="phone" type="tel" maxlength="50"></label>
+<label>Notas<textarea name="notes" maxlength="2000" rows="3"></textarea></label>
+<div class="actions"><button id="save">Guardar cambios</button><button type="button" id="cancel">Cancelar reserva</button></div>
+</form>
+</main>
+<script>
+const [id, code] = location.hash.slice(1).split(".");
+const form = document.getElementById("reservation");
+const fields = form.elements;
+const status = document.getElementById("status");
+const appointment = document.getElementById("appointment");
+const path = "/booking/" + id;
+let record;
+let options;
+let busy = false;
+
+async function api(url, method = "GET", data) {
+  const response = await fetch(url, {
+    method, cache: "no-store",
+    headers: {"X-Booking-Code": code, ...(data ? {"Content-Type": "application/json"} : {})},
+    body: data ? JSON.stringify(data) : undefined
+  });
+  if (response.status === 204) return;
+  const result = await response.json();
+  if (!response.ok) throw Error(typeof result.detail === "string" ? result.detail : "Revisa los datos de la reserva.");
+  return result;
+}
+
+function run(action) {
+  return async event => {
+    event?.preventDefault();
+    if (busy) return;
+    busy = true;
+    try { await action(); }
+    catch (error) { status.textContent = error.message; }
+    finally { busy = false; }
+  };
+}
+
+async function slots(selected = "") {
+  const mode = options.find(option => option.id === fields.service_id.value)?.mode;
+  appointment.hidden = mode === "inquiry";
+  appointment.disabled = appointment.hidden;
+  fields.booking_date.required = !appointment.hidden;
+  fields.booking_time.required = !appointment.hidden;
+  fields.notes.required = mode !== "confirmed";
+  fields.booking_time.replaceChildren(new Option("Selecciona una hora", ""));
+  if (appointment.hidden || !fields.booking_date.value) return;
+  const query = new URLSearchParams({
+    booking_id: id, service_id: fields.service_id.value, booking_date: fields.booking_date.value
+  });
+  const {available_slots} = await api("/booking/availability?" + query);
+  if (selected && !available_slots.includes(selected)) available_slots.unshift(selected);
+  for (const time of available_slots) fields.booking_time.add(new Option(time, time));
+  fields.booking_time.value = selected;
+}
+
+async function show() {
+  if (!/^[a-f0-9]{32}$/.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(code)) {
+    throw Error("Abre el enlace que guardaste al hacer la reserva.");
+  }
+  record = await api(path);
+  if (record.status === "cancelled") {
+    form.hidden = true;
+    status.textContent = record.cancellation_reason
+      ? "Reserva cancelada. Motivo: " + record.cancellation_reason
+      : "Esta reserva está cancelada.";
+    return;
+  }
+  options = await api("/booking/options");
+  fields.service_id.replaceChildren(...options.map(option => new Option(option.name, option.id)));
+  for (const name of ["service_id", "booking_date", "first_name", "last_name", "email", "phone", "notes"]) {
+    fields[name].value = record[name] ?? "";
+  }
+  await slots(record.start_time || "");
+  status.textContent = record.start_time ? record.starts_on.split("-").reverse().join("/") + " · " + record.start_time : record.service_name;
+  form.hidden = false;
+}
+
+fields.service_id.onchange = fields.booking_date.onchange = run(() => slots());
+form.onsubmit = run(async () => {
+  record = await api(path, "PUT", {...Object.fromEntries(new FormData(form)), revision: record.revision});
+  status.textContent = "Cambios guardados.";
+});
+document.getElementById("cancel").onclick = run(async () => {
+  if (!window.confirm("¿Cancelar esta reserva?")) return;
+  await api(path, "DELETE", {revision: record.revision});
+  form.hidden = true;
+  status.textContent = "Reserva cancelada.";
+});
+run(show)();
+</script>
+</body>
+</html>

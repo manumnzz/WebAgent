@@ -1,6 +1,11 @@
+import json
+import sqlite3
+from contextlib import closing
+
 from fastapi.testclient import TestClient
 
 from api import main as project_api
+from api.studio_gateway import write_booking_pages
 from projects.workspace import build_project_workspace
 
 from capabilities.booking.config_writer import (
@@ -13,6 +18,67 @@ from capabilities.models.booking import (
     BookingConfiguration,
     BookingService,
 )
+
+
+def test_studio_booking_backend_serves_static_pages_without_google(tmp_path, monkeypatch):
+    workspace = build_project_workspace("taller-nuevo", projects_directory=tmp_path)
+    workspace.create_directories()
+    (workspace.website_directory / "index.html").write_text('<a href="/reservar">Reservar</a>')
+    workspace.booking_configuration_path.write_text('{"backend":"studio","timezone":"Europe/Madrid"}')
+    write_booking_pages(workspace.website_directory)
+    monkeypatch.setenv("WEBAGENT_PROJECT_ID", workspace.project_id)
+    monkeypatch.setattr(project_api, "build_project_workspace", lambda project_id: workspace)
+
+    def unexpected_google_connection(**kwargs):
+        raise AssertionError("El backend de Studio no consulta Google Calendar.")
+
+    monkeypatch.setattr(project_api, "build_google_calendar_service", unexpected_google_connection)
+    with TestClient(project_api.create_project_app()) as client:
+        assert client.get("/").status_code == 200
+        assert client.get("/reservar").text == (workspace.website_directory / "reservar/index.html").read_text()
+        assert client.get("/reservar/gestionar").text == (
+            workspace.website_directory / "reservar/gestionar/index.html"
+        ).read_text()
+        assert client.get("/booking/options").status_code == 503
+
+
+def test_linked_project_serves_only_live_studio_revision(tmp_path, monkeypatch):
+    workspace = build_project_workspace("apex", projects_directory=tmp_path)
+    workspace.create_directories()
+    (workspace.website_directory / "index.html").write_text("<h1>Original</h1>")
+    (workspace.website_directory / "styles.css").write_text("body {}")
+    database = tmp_path / "studio data.sqlite"
+    (workspace.root / "config/studio.json").write_text(json.dumps({
+        "database": "../studio data.sqlite", "site": "123456",
+    }))
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+            CREATE TABLE sites(id TEXT PRIMARY KEY, live INTEGER);
+            CREATE TABLE releases(site TEXT, revision INTEGER, html TEXT, PRIMARY KEY(site, revision));
+            INSERT INTO sites VALUES ('123456', NULL), ('654321', 1);
+            INSERT INTO releases VALUES
+                ('123456', 1, '<h1>Primera versión</h1>'),
+                ('123456', 2, '<h1>Segunda versión</h1>'),
+                ('654321', 1, '<h1>Otro sitio</h1>');
+        """)
+        monkeypatch.setenv("WEBAGENT_PROJECT_ID", "apex")
+        monkeypatch.setattr(project_api, "build_project_workspace", lambda project_id: workspace)
+        with TestClient(project_api.create_project_app()) as client:
+            assert client.get("/").text == "<h1>Original</h1>"
+            with db:
+                db.execute("UPDATE sites SET live=1 WHERE id='123456'")
+            assert client.get("/").text == "<h1>Primera versión</h1>"
+            assert client.get("/index.html").text == "<h1>Primera versión</h1>"
+            assert client.head("/").status_code == 200
+            with db:
+                db.execute("UPDATE sites SET live=2 WHERE id='123456'")
+            response = client.get("/")
+            assert response.text == "<h1>Segunda versión</h1>"
+            assert response.headers["cache-control"] == "no-store"
+            assert client.get("/styles.css").text == "body {}"
+            assert client.get("/config/studio.json").status_code == 404
+
+
 
 def test_two_apps_serve_independent_projects(
     tmp_path,

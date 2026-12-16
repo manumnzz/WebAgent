@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from threading import Lock
 
 from capabilities.booking.calendar_provider import (
     CalendarProvider,
@@ -26,10 +27,55 @@ class GoogleCalendarProvider(CalendarProvider):
         service,
         calendar_id: str = "primary",
         business_info: BookingBusinessInfo | None = None,
+        project_id: str | None = None,
     ):
         self.service = service
         self.calendar_id = calendar_id
         self.business_info = business_info
+        self.project_id = project_id
+        self._transport_lock = Lock()
+
+    def _execute(self, request):
+        # The Google client shares one httplib2 transport across requests.
+        with self._transport_lock:
+            return request.execute()
+
+    def _booking_properties(self, **properties):
+        private = {"webagent_booking": "true", **properties}
+        if self.project_id:
+            private["webagent_project"] = self.project_id
+        return private
+
+    def list_booking_events(self, start, end, *, project_ids=(), legacy_service_ids=()):
+        allowed_projects = {self.project_id, *project_ids}
+        params = {
+            "calendarId": self.calendar_id,
+            "timeMin": start.isoformat(),
+            "timeMax": end.isoformat(),
+            "privateExtendedProperty": "webagent_booking=true",
+            "singleEvents": True,
+            "showDeleted": False,
+            "fields": "nextPageToken,items(id,summary,start,end,status,extendedProperties/private)",
+        }
+        while True:
+            page = self._execute(self.service.events().list(**params))
+            for event in page.get("items", ()):
+                if event.get("status") == "cancelled":
+                    continue
+                private = event.get("extendedProperties", {}).get("private", {})
+                project = private.get("webagent_project")
+                service = private.get("service_id") or private.get("request_type_id")
+                if private.get("webagent_booking") != "true":
+                    continue
+                if (project and project not in allowed_projects) or (
+                    not project and service not in legacy_service_ids
+                ):
+                    continue
+                yield event
+            page_token = page.get("nextPageToken")
+            if not page_token:
+                break
+            params["pageToken"] = page_token
 
     def get_busy_intervals(
         self,
@@ -37,7 +83,7 @@ class GoogleCalendarProvider(CalendarProvider):
         end: datetime,
     ) -> list[CalendarBusyInterval]:
 
-        response = (
+        response = self._execute(
             self.service
             .freebusy()
             .query(
@@ -51,7 +97,6 @@ class GoogleCalendarProvider(CalendarProvider):
                     ],
                 }
             )
-            .execute()
         )
 
         calendar_data = (
@@ -127,10 +172,7 @@ class GoogleCalendarProvider(CalendarProvider):
                 ]
             )
 
-        private_properties = {
-            "webagent_booking": "true",
-            "service_id": request.service_id,
-        }
+        private_properties = self._booking_properties(service_id=request.service_id)
 
         if request.email:
             private_properties[
@@ -186,13 +228,12 @@ class GoogleCalendarProvider(CalendarProvider):
         if request.email:
             insert_kwargs["sendUpdates"] = "all"
 
-        created_event = (
+        created_event = self._execute(
             self.service
             .events()
             .insert(
                 **insert_kwargs
             )
-            .execute()
         )
 
         event_id = created_event.get("id")
@@ -210,14 +251,13 @@ class GoogleCalendarProvider(CalendarProvider):
         event_id: str,
     ) -> None:
 
-        (
+        self._execute(
             self.service
             .events()
             .delete(
                 calendarId=self.calendar_id,
                 eventId=event_id,
             )
-            .execute()
         )
 
     def create_pending_arrival_event(
@@ -251,18 +291,16 @@ class GoogleCalendarProvider(CalendarProvider):
             "visibility": "private",
             "status": "tentative",
             "extendedProperties": {
-                "private": {
-                    "webagent_booking": "true",
-                    "webagent_status": "pending_arrival",
-                    "request_type_id": request.service_id,
-                },
+                "private": self._booking_properties(
+                    webagent_status="pending_arrival", request_type_id=request.service_id,
+                ),
             },
         }
-        created = (
+        created = self._execute(
             self.service.events().insert(
                 calendarId=self.calendar_id,
                 body=event,
-            ).execute()
+            )
         )
         event_id = created.get("id")
         if not event_id:
@@ -304,17 +342,15 @@ class GoogleCalendarProvider(CalendarProvider):
             "visibility": "private",
             "status": "tentative",
             "extendedProperties": {
-                "private": {
-                    "webagent_booking": "true",
-                    "webagent_status": "pending_inquiry",
-                    "request_type_id": request.service_id,
-                },
+                "private": self._booking_properties(
+                    webagent_status="pending_inquiry", request_type_id=request.service_id,
+                ),
             },
         }
-        created = self.service.events().insert(
+        created = self._execute(self.service.events().insert(
             calendarId=self.calendar_id,
             body=event,
-        ).execute()
+        ))
         event_id = created.get("id")
         if not event_id:
             raise RuntimeError("Google Calendar no devolvió un identificador de evento.")

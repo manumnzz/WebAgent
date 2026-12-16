@@ -287,6 +287,14 @@ Utiliza `ReviewData` tipado con Pydantic y valida autor, texto y rating. Las val
 
 ---
 
+## Booking con Studio
+
+Las webs nuevas que se generan con Booking usan Studio para la disponibilidad y las reservas. La salida incluye páginas estáticas en `/reservar` y `/reservar/gestionar`. El cliente recibe un enlace privado para consultar, editar o cancelar su cita. El dueño puede gestionar las mismas reservas desde el calendario de Studio.
+
+Prepara la copia con `make editable` e impórtala en Studio. La importación enlaza la configuración del proyecto y las reservas. Si también vas a servir la salida original, usa `--connect-booking` desde Studio con la ruta de esa salida y el mismo ID de sitio. Al desplegar los HTML en un alojamiento estático, dirige `/booking` y `/booking/*` del mismo dominio al gateway de WebAgent para ese proyecto. El gateway se conecta a Studio mediante `WEBAGENT_STUDIO_URL`.
+
+Los proyectos con la configuración anterior conservan Booking V1.
+
 ## Booking V1
 
 Durante el Día 13 se construyó el motor funcional de reservas de WebAgent como subsistema desacoplado del pipeline principal de capabilities.

@@ -63,5 +63,10 @@ def build_booking_implementation(
                 "botones de presupuesto deben usar ese enlace; no crear un "
                 "formulario mailto: para la misma solicitud."
             ),
+            *(
+                ["Studio gestiona la disponibilidad y las reservas. Conserva /reservar "
+                 "como entrada al formulario de la web."]
+                if configuration.backend == "studio" else []
+            ),
         ],
     )

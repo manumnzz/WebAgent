@@ -34,6 +34,36 @@ def build_google_service_mock():
     return service
 
 
+def test_list_booking_events_filters_projects_and_reads_all_pages():
+    service = build_google_service_mock()
+    request = service.events().list.return_value
+
+    def event(id, **properties):
+        return {"id": id, "extendedProperties": {"private": {"webagent_booking": "true", **properties}}}
+
+    request.execute.side_effect = [
+        {"nextPageToken": "next", "items": [
+            event("apex", webagent_project="apex"),
+            event("other", webagent_project="other", service_id="inspection"),
+            event("legacy", service_id="inspection"),
+            event("unrelated", request_type_id="other"),
+            {**event("cancelled", webagent_project="apex"), "status": "cancelled"},
+        ]},
+        {"items": [event("editable", webagent_project="apex-editable"), {"id": "personal"}]},
+    ]
+    provider = GoogleCalendarProvider(service, project_id="apex")
+    start = datetime(2026, 12, 22, tzinfo=TIMEZONE)
+    end = datetime(2026, 12, 24, tzinfo=TIMEZONE)
+    bookings = provider.list_booking_events(
+        start, end, project_ids=("apex-editable",), legacy_service_ids={"inspection"},
+    )
+    assert [item["id"] for item in bookings] == ["apex", "legacy", "editable"]
+    calls = service.events().list.call_args_list
+    assert calls[0].kwargs["privateExtendedProperty"] == "webagent_booking=true"
+    assert calls[0].kwargs["timeMin"] == "2026-12-22T00:00:00+01:00"
+    assert calls[1].kwargs["pageToken"] == "next"
+
+
 def test_google_calendar_returns_busy_intervals():
 
     service = build_google_service_mock()
