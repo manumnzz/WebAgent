@@ -34,6 +34,10 @@ class ProjectWorkspace:
     def website_spec_path(self) -> Path:
         return self.root / "config" / "website_spec.json"
 
+    @property
+    def editing_plan_path(self) -> Path:
+        return self.root / "config" / "editing_plan.json"
+
 
 
 def build_project_workspace(
@@ -61,3 +65,4 @@ def build_project_workspace(
         project_id=project_id,
         root=base_directory / project_id,
     )
+

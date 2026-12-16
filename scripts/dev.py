@@ -267,6 +267,65 @@ def show_project_cost():
         },
     )
 
+def prepare_editable_website():
+
+    projects_directory = (
+        PROJECT_ROOT / "output" / "projects"
+    )
+
+    paths = [
+        path
+        for path in projects_directory.glob("*")
+        if path.is_dir()
+        and (
+            path / "website" / "index.html"
+        ).is_file()
+        and (
+            path / "config" / "website_spec.json"
+        ).is_file()
+        and not (
+            path / "config" / "editing_plan.json"
+        ).exists()
+    ]
+
+    paths.sort(
+        key=lambda path: (
+            path / "website" / "index.html"
+        ).stat().st_mtime,
+        reverse=True,
+    )
+
+    selected = choose(
+        paths,
+        title="Webs para preparar como editables",
+        label=lambda path: path.name,
+    )
+
+    suggested_id = (
+        f"{selected.name[:70]}"
+        f"-editable-{uuid4().hex[:8]}"
+    )
+
+    project_id = input(
+        f"\nNombre de la copia [{suggested_id}]: "
+    ).strip() or suggested_id
+
+    print(
+        "\nSe preparará una copia editable.\n"
+        "Esta operación consume llamadas al modelo.\n",
+        flush=True,
+    )
+
+    execute([
+        "src/prepare_editable.py",
+        "--source-project-id",
+        selected.name,
+        "--project-id",
+        project_id,
+    ])
+
+
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -284,6 +343,7 @@ def main():
             "reparar",
             "refinar",
             "coste",
+            "editable",
         ],
         nargs="?",
         default="ayuda",
@@ -338,6 +398,9 @@ def main():
             ]
         )
 
+    elif command == "editable":
+        prepare_editable_website()
+
     else:
         print(
             "\nComandos de WebAgent:\n\n"
@@ -348,6 +411,7 @@ def main():
             "  make reparar     Reparar una copia de una web\n"
             "  make refinar     Mejorar una copia mediante feedback\n"
             "  make coste       Consultar costes de un proyecto\n"
+            "  make editable    Preparar una copia editable\n"
         )
 
 

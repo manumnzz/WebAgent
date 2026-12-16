@@ -1,6 +1,5 @@
-
 .DEFAULT_GOAL := ayuda
 
-.PHONY: ayuda formulario generar web reparar refinar coste test
+.PHONY: ayuda formulario generar web reparar refinar coste test editable
 
-ayuda formulario generar web reparar refinar coste test: ; @.venv/bin/python scripts/dev.py $@
+ayuda formulario generar web reparar refinar coste test editable: ; @.venv/bin/python scripts/dev.py $@

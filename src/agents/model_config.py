@@ -8,6 +8,7 @@ AGENT_MODELS = {
     "copy_agent": os.getenv("COPY_AGENT_MODEL", DEFAULT_MODEL),
     "design_agent": os.getenv("DESIGN_AGENT_MODEL", DEFAULT_MODEL),
     "developer_agent": os.getenv("DEVELOPER_AGENT_MODEL", DEFAULT_MODEL),
+    "editor_agent": os.getenv("EDITOR_AGENT_MODEL", DEFAULT_MODEL),
 }
 
 
